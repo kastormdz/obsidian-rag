@@ -1,0 +1,5 @@
+# Keep the public history readable and the personal address out of `git log`.
+# GitHub resolves the noreply form to the account; the raw address stays in the
+# commit objects, but every log/shortlog/blame shows the mapped identity.
+kastor <1950315+kastormdz@users.noreply.github.com> Cristian Gimenez <cgimenez@gmail.com>
+kastor <1950315+kastormdz@users.noreply.github.com> <noreply@example.com>
