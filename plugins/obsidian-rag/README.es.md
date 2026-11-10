@@ -30,6 +30,20 @@ devuelve `{"action": "approve", ...}` con `rule_key: vault_delete_permanent`, as
 usuario ve el path antes de que se borre algo sin vuelta. El borrado normal va a `.trash` y
 no pregunta.
 
+## Qué puede tocar el agente
+
+Dicho explícito, porque es un plugin que escribe en tus notas:
+
+- `vault_write`, `vault_move` y `vault_delete` cambian archivos del vault configurado sin
+  preguntar. El borrado va a `.trash` por defecto; sólo `permanent: true` pide aprobación, con
+  el hook de arriba.
+- Cada tool ejecuta `obsn`, que se instala aparte (`pip install -e .`). El plugin no lo instala,
+  no lo actualiza y no pinea su versión: corre lo que haya en `PATH`.
+- En el primer indexado, `obsn` baja el modelo de embeddings con `fastembed` (~241 MB) a
+  `~/.cache/fastembed`. Sin cuenta, sin API key, nada sale de la máquina.
+- El índice es SQLite local y no guarda el texto de las notas: sólo términos, offsets de línea
+  y vectores.
+
 ## Instalar
 
 ```bash

@@ -369,6 +369,10 @@ installed, the skill ships with it and there is nothing to copy.
   really deletes.
 - The index does not store the text, but it does store the full vocabulary and the vectors.
   Treat it as sensitive data, with the same care as the vault.
+- **What an agent can do with the plugin**: `vault_write`, `vault_move` and `vault_delete` act
+  without a prompt; only a permanent delete asks, through a `pre_tool_call` hook. The plugin
+  runs the separately installed `obsn` from `PATH` (it does not install or pin it), and `obsn`
+  downloads the embedding model (~241 MB) on the first index.
 
 ## Tests
 

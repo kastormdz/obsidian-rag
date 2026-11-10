@@ -29,6 +29,18 @@ The only irreversible tool is `vault_delete` with `permanent: true`. A `pre_tool
 returns `{"action": "approve", ...}` with `rule_key: vault_delete_permanent`, so the user sees
 the path before something is deleted for good. Normal deletes go to `.trash` and do not ask.
 
+## What the agent can touch
+
+Spelled out, because this is a plugin that writes to your notes:
+
+- `vault_write`, `vault_move` and `vault_delete` change files in the configured vault with no
+  prompt. Deletes go to `.trash` by default; only `permanent: true` asks, through the hook above.
+- Every tool shells out to `obsn`, which is installed separately (`pip install -e .`). The
+  plugin does not install it, update it or pin its version: it runs whatever is in `PATH`.
+- On the first index, `obsn` downloads the embedding model through `fastembed` (~241 MB) into
+  `~/.cache/fastembed`. No account, no API key, nothing leaves the machine.
+- The index is local SQLite and stores no note text: only terms, line offsets and vectors.
+
 ## Install
 
 ```bash

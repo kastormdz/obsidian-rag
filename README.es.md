@@ -370,6 +370,10 @@ de Hermes, la skill viaja con él y no hace falta copiarla.
   `--hard`.
 - El índice no guarda el texto, pero sí el vocabulario completo y los vectores. Tratalo como
   dato sensible, con el mismo cuidado que el vault.
+- **Qué puede hacer un agente con el plugin**: `vault_write`, `vault_move` y `vault_delete`
+  actúan sin preguntar; sólo el borrado permanente pide aprobación, con un hook `pre_tool_call`.
+  El plugin ejecuta el `obsn` instalado aparte, el que esté en `PATH` (no lo instala ni lo
+  pinea), y `obsn` baja el modelo de embeddings (~241 MB) en el primer indexado.
 
 ## Tests
 

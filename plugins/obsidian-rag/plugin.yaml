@@ -2,8 +2,14 @@ name: obsidian-rag
 version: 0.3.1
 manifest_version: 2
 description: >-
-  Hybrid search and note CRUD over an Obsidian vault, with obsn as the engine.
-  No Python dependencies: every tool runs the obsn binary.
+  Search and edit an Obsidian vault from a local hybrid index (SQLite FTS5 plus
+  384-dim ONNX embeddings) through seven tools. Answers come from the notes on disk,
+  with no server, no account and no model in the gateway process. Disclosure: the
+  model can create, edit, move and trash notes in the configured vault without a
+  prompt (permanent deletes ask through Hermes' approval prompt); every tool runs the
+  separately installed `obsn` CLI from the same repo (`pip install -e .`), which the
+  plugin does not install or pin and which downloads its embedding model through
+  `fastembed` on first index.
 author: kastormdz
 license: MIT
 homepage: https://github.com/kastormdz/obsidian-rag
