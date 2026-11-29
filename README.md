@@ -379,6 +379,70 @@ restart Hermes, done. Tuning via `memory.memory_vault.min_score` (0.28) and `max
 Quick single-vault start: set `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in the environment instead of
 the config block. Full setup notes in `plugins/memory-vault/__init__.py` docstring.
 
+## Hermes Memory-Provider (`plugins/memory-vault/`) — deutsche Anleitung
+
+### Der Kern: Prefetch statt Suche
+
+Beide Ansätze unterscheiden sich in **wer** die Notiz findet:
+
+| | Tools-Plugin (`obsidian-rag`) | Memory-Provider (`memory-vault`) |
+|---|---|---|
+| Wer sucht | Der Agent — wenn er daran denkt | Hermes — **bei jeder Nachricht, automatisch** |
+| Wann | Nur auf Wunsch im Chat | Bevor die Antwort überhaupt beginnt |
+| Ergebnis | Der Agent ruft `vault_search` auf (1.500–3.000 Tokens Extra, 5–15 s Wartezeit) | Die Treffer stehen **schon im Kontext** (~450 Tokens) |
+
+Das Zauberwort heißt **Prefetch**: Hermes ruft bei jedem Turn `prefetch(<Nachricht>)` auf.
+Der Provider extrahiert die Suchbegriffe (Grundform, max. 8 Wörter), führt pro Vault einmal
+`obsn rag` aus (lokal, CPU, null API-Tokens), mischt die Treffer aller Vaults nach Score
+und injiziert die Besten als Recall-Block in diesen Turn. Die Antwort des Agents basiert dann
+direkt auf der passenden Notiz — ganz ohne Suchkommando.
+
+Nebenbei: `queue_prefetch` läuft im Hintergrund-Thread, das Ergebnis liegt bereit, wenn der
+Agent es braucht.
+
+### Setup (3 Schritte)
+
+```bash
+# 1) Index bauen (einmal pro Vault; nach größeren Änderungen wiederholen)
+OBS_RAG_VAULT=/pfad/zum/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-notes.db obsn reindex --force
+```
+
+```yaml
+# 2) config.yaml — läuft NEBEN dem builtin-Memory (MEMORY.md/USER.md bleiben aktiv!)
+memory:
+  provider: memory-vault
+  memory_vault:
+    min_score: 0.28   # Schwelle: darunter wird nichts injiziert
+    max_hits: 4       # max. Treffer pro Turn (über alle Vaults gemischt)
+    vaults:
+      - name: notizen               # Label im injizierten Block
+        vault: /pfad/zum/vault
+        index: ~/.local/share/obsidian-rag/index-notes.db
+      - name: brain                 # beliebig viele weitere Vaults
+        vault: /pfad/zum/anderen
+        index: ~/.local/share/obsidian-rag/index-brain.db
+```
+
+```bash
+# 3) Neustart — fertig. Der Injektionsblock sieht dann so aus:
+#
+# Obsidian vault notes (memory-vault) — relevant to this message:
+# - [notizen] Tasks/Einkaufsliste für Gabi.md · 🛒 Einkaufsliste für Gabi (score 0.55)
+# - [brain] Memories/Homelab-Infrastruktur.md · mac-mini … (score 0.31)
+```
+
+### Tuning & Feinheiten
+
+- **`min_score` hochdrehen** (z. B. 0.4), wenn zu viel Halbgares injiziert wird; runter, wenn
+  relevante Treffer fehlen. `max_hits` begrenzt das Token-Budget.
+- **Rauschfilter eingebaut:** Nachrichten unter 3 Zeichen, reine Zahlen und Treffer unterhalb
+  der Schwelle werden verworfen — kein Ballast bei „ok" oder „danke".
+- **Read-only:** Der Provider schreibt nie ins Vault und stellt keine Tools bereit.
+- **Schnellstart ohne config.yaml:** Nur `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in die Umgebung
+  setzen (z. B. in `~/.profile`), Rest optional.
+- **Fehlt ein Vault-Verzeichnis/Index?** Wird still übersprungen, der Rest bleibt aktiv.
+
+
 
 The only tool that asks before acting is `vault_delete` with `permanent: true`: it deletes
 without the trash, so the plugin gates it with a hook and the user sees the path. Everything
