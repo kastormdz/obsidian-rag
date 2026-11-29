@@ -349,9 +349,9 @@ measured, 24 of them interpreter startup). That keeps numpy and the 241 MB model
 gateway process, a broken search cannot take the agent down, and the CLI stays the single
 API. Configuration lives in `plugins.entries.obsidian-rag`: `obsn`, `vault` and `timeout`.
 
-## Hermes memory provider (`plugins/memory-vault/`)
+## Hermes memory provider (`plugins/obsidian-rag-prefetch/`)
 
-The tools plugin above makes the agent search **on demand**. `plugins/memory-vault/` goes one step
+The tools plugin above makes the agent search **on demand**. `plugins/obsidian-rag-prefetch/` goes one step
 further: a Hermes `MemoryProvider` that injects the semantically most relevant notes **into every
 turn automatically** — the agent answers with the right note already in context, no tool call, no
 retrieval round-trip.
@@ -363,7 +363,7 @@ read-only.
 
 ```yaml
 memory:
-  provider: memory-vault
+  provider: obsidian-rag-prefetch
   memory_vault:
     vaults:
       - name: notes
@@ -375,17 +375,17 @@ memory:
 ```
 
 Build the index first (`OBS_RAG_VAULT=<vault> OBS_RAG_INDEX=<index> obsn reindex --force`),
-restart Hermes, done. Tuning via `memory.memory_vault.min_score` (0.28) and `max_hits` (4).
+restart Hermes, done. Tuning via `memory.obsidian-rag-prefetch.min_score` (0.28) and `max_hits` (4).
 Quick single-vault start: set `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in the environment instead of
-the config block. Full setup notes in `plugins/memory-vault/__init__.py` docstring.
+the config block. Full setup notes in `plugins/obsidian-rag-prefetch/__init__.py` docstring.
 
-## Hermes Memory-Provider (`plugins/memory-vault/`) — deutsche Anleitung
+## Hermes Memory-Provider (`plugins/obsidian-rag-prefetch/`) — deutsche Anleitung
 
 ### Der Kern: Prefetch statt Suche
 
 Beide Ansätze unterscheiden sich in **wer** die Notiz findet:
 
-| | Tools-Plugin (`obsidian-rag`) | Memory-Provider (`memory-vault`) |
+| | Tools-Plugin (`obsidian-rag`) | Memory-Provider (`obsidian-rag-prefetch`) |
 |---|---|---|
 | Wer sucht | Der Agent — wenn er daran denkt | Hermes — **bei jeder Nachricht, automatisch** |
 | Wann | Nur auf Wunsch im Chat | Bevor die Antwort überhaupt beginnt |
@@ -410,7 +410,7 @@ OBS_RAG_VAULT=/pfad/zum/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-no
 ```yaml
 # 2) config.yaml — läuft NEBEN dem builtin-Memory (MEMORY.md/USER.md bleiben aktiv!)
 memory:
-  provider: memory-vault
+  provider: obsidian-rag-prefetch
   memory_vault:
     min_score: 0.28   # Schwelle: darunter wird nichts injiziert
     max_hits: 4       # max. Treffer pro Turn (über alle Vaults gemischt)
@@ -426,7 +426,7 @@ memory:
 ```bash
 # 3) Neustart — fertig. Der Injektionsblock sieht dann so aus:
 #
-# Obsidian vault notes (memory-vault) — relevant to this message:
+# Obsidian vault notes (obsidian-rag-prefetch) — relevant to this message:
 # - [notizen] Tasks/Einkaufsliste für Gabi.md · 🛒 Einkaufsliste für Gabi (score 0.55)
 # - [brain] Memories/Homelab-Infrastruktur.md · mac-mini … (score 0.31)
 ```

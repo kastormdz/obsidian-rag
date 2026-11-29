@@ -1,4 +1,4 @@
-"""memory-vault — a Hermes MemoryProvider backed by obsn semantic indexes.
+"""obsidian-rag-prefetch — a Hermes MemoryProvider backed by obsn semantic indexes.
 
 Why: Hermes' built-in memory (MEMORY.md / USER.md) stays hot in every turn, but
 notes in your Obsidian vaults are only reachable when the agent thinks to search.
@@ -10,11 +10,11 @@ no retrieval round-trip, ~450 tokens instead of a 1.5-3k token search detour.
 Setup (per vault you want injected):
 
 1. Build an index:        OBS_RAG_VAULT=/path/to/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-mine.db obsn reindex --force
-2. Configure the vaults:  memory.memory_vault.vaults in config.yaml:
+2. Configure the vaults:  memory.obsidian-rag-prefetch.vaults in config.yaml:
 
     memory:
       provider: memory-vault
-      memory_vault:
+      obsidian-rag-prefetch:
         vaults:
           - name: notes                # label shown in the injected block
             vault: /path/to/vault
@@ -26,7 +26,7 @@ Setup (per vault you want injected):
 3. Restart Hermes. The provider runs ALONGSIDE built-in memory — MEMORY.md / USER.md
    keep working untouched. Read-only: this provider never writes.
 
-Tuning: memory.memory_vault.min_score (default 0.28), memory.memory_vault.max_hits (4).
+Tuning: memory.obsidian-rag-prefetch.min_score (default 0.28), memory.obsidian-rag-prefetch.max_hits (4).
 
 Env override for a single vault (quick start): set OBS_RAG_VAULT + OBS_RAG_INDEX in
 the environment; the config block, when present, wins.
@@ -81,7 +81,7 @@ def _obsn() -> Optional[str]:
 
 
 def _vaults() -> list[dict[str, str]]:
-    """Configured sources: memory.memory_vault.vaults (list of {name, vault, index?});
+    """Configured sources: memory.obsidian-rag-prefetch.vaults (list of {name, vault, index?});
     fallback: OBS_RAG_VAULT / OBS_RAG_INDEX env pair."""
     global _cfg_cache
     with _cfg_lock:
@@ -90,7 +90,7 @@ def _vaults() -> list[dict[str, str]]:
     sources: list[dict[str, str]] = []
     try:
         from hermes_cli.config import load_config
-        block = (load_config().get("memory", {}) or {}).get("memory_vault", {}) or {}
+        block = (load_config().get("memory", {}) or {}).get("obsidian-rag-prefetch", {}) or {}
         for entry in block.get("vaults", []) or []:
             if isinstance(entry, dict) and entry.get("vault"):
                 sources.append({
@@ -99,7 +99,7 @@ def _vaults() -> list[dict[str, str]]:
                     "index": str(entry.get("index") or ""),
                 })
     except Exception as e:  # pragma: no cover - config load is best-effort
-        logger.debug("memory-vault: config read failed: %s", e)
+        logger.debug("obsidian-rag-prefetch: config read failed: %s", e)
     if not sources and os.environ.get("OBS_RAG_VAULT"):
         sources.append({
             "name": Path(os.environ["OBS_RAG_VAULT"]).name,
@@ -138,7 +138,7 @@ def _parse_hits(out: str) -> list[tuple[float, str]]:
 def _tuning() -> tuple[float, int]:
     try:
         from hermes_cli.config import load_config
-        block = (load_config().get("memory", {}) or {}).get("memory_vault", {}) or {}
+        block = (load_config().get("memory", {}) or {}).get("obsidian-rag-prefetch", {}) or {}
         return (float(block.get("min_score", _MIN_SCORE)), int(block.get("max_hits", _MAX_HITS)))
     except Exception:
         return (_MIN_SCORE, _MAX_HITS)
@@ -156,7 +156,7 @@ def _rag_search(query: str) -> str:
     for src in _vaults():
         index = src["index"] or str(Path.home() / ".local/share/obsidian-rag/index.db")
         if not Path(index).exists() or not Path(src["vault"]).exists():
-            logger.debug("memory-vault: skipping %s (vault/index missing)", src["name"])
+            logger.debug("obsidian-rag-prefetch: skipping %s (vault/index missing)", src["name"])
             continue
         try:
             out = subprocess.run(
@@ -165,7 +165,7 @@ def _rag_search(query: str) -> str:
                 capture_output=True, text=True, timeout=QUERY_TIMEOUT,
             ).stdout
         except Exception as e:
-            logger.debug("memory-vault: obsn rag failed (%s): %s", src["name"], e)
+            logger.debug("obsidian-rag-prefetch: obsn rag failed (%s): %s", src["name"], e)
             continue
         for score, label in _parse_hits(out):
             if score >= min_score:
@@ -184,7 +184,7 @@ class MemoryVaultProvider(MemoryProvider):  # type: ignore[misc]
     _queued: dict[str, str] = {}
 
     def name(self) -> str:
-        return "memory-vault"
+        return "obsidian-rag-prefetch"
 
     def is_available(self) -> bool:
         return bool(_obsn()) and any(
@@ -197,11 +197,11 @@ class MemoryVaultProvider(MemoryProvider):  # type: ignore[misc]
         if not _obsn():
             return "obsn binary not found on PATH"
         if not _vaults():
-            return "no vaults configured (memory.memory_vault.vaults)"
+            return "no vaults configured (memory.obsidian-rag-prefetch.vaults)"
         return ""
 
     def initialize(self, session_id: Any = "", **kwargs: Any) -> None:
-        logger.info("memory-vault provider ready (%d vault(s))", len(_vaults()))
+        logger.info("obsidian-rag-prefetch provider ready (%d vault(s))", len(_vaults()))
 
     def system_prompt_block(self) -> str:
         return ""  # hits speak for themselves; no standing prompt ballast
@@ -227,7 +227,7 @@ class MemoryVaultProvider(MemoryProvider):  # type: ignore[misc]
                     self._queued.clear()
                 self._queued[key] = result
 
-        spawn_context_thread(_run, name="memory-vault-prefetch", daemon=True)
+        spawn_context_thread(_run, name="obsidian-rag-prefetch", daemon=True)
 
     def recall_status(self) -> Optional[Any]:
         return None
@@ -236,7 +236,7 @@ class MemoryVaultProvider(MemoryProvider):  # type: ignore[misc]
         return []
 
     def handle_tool_call(self, tool_name: str, args: dict[str, Any], **kwargs: Any) -> str:
-        return "memory-vault provider offers no tools."
+        return "obsidian-rag-prefetch provider offers no tools."
 
     def on_session_end(self, messages: list[dict[str, Any]]) -> None:
         with self._queue_lock:
