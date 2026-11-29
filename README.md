@@ -349,6 +349,160 @@ measured, 24 of them interpreter startup). That keeps numpy and the 241 MB model
 gateway process, a broken search cannot take the agent down, and the CLI stays the single
 API. Configuration lives in `plugins.entries.obsidian-rag`: `obsn`, `vault` and `timeout`.
 
+## Hermes memory provider (`plugins/obsidian-rag-prefetch/`)
+
+The tools plugin above makes the agent search **on demand**. `plugins/obsidian-rag-prefetch/` goes one step
+further: a Hermes `MemoryProvider` that injects the semantically most relevant notes **into every
+turn automatically** — the agent answers with the right note already in context, no tool call, no
+retrieval round-trip.
+
+It runs `obsn rag` (same subprocess pattern as the tools plugin) over one or more indexed vaults,
+merges the hits by score, and injects the top block (~450 tokens) as the recall for the turn. It
+runs alongside built-in memory — MEMORY.md / USER.md keep working untouched — and is strictly
+read-only.
+
+```yaml
+memory:
+  provider: obsidian-rag-prefetch
+  obsidian-rag-prefetch:
+    vaults:
+      - name: notes
+        vault: /path/to/vault
+        index: /path/to/index.db
+      - name: brain
+        vault: /path/to/other
+        index: /path/to/other.db
+```
+
+Build the index first (`OBS_RAG_VAULT=<vault> OBS_RAG_INDEX=<index> obsn reindex --force`),
+restart Hermes, done. Tuning via `memory.obsidian-rag-prefetch.min_score` (0.28) and `max_hits` (4).
+Quick single-vault start: set `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in the environment instead of
+the config block. Full setup notes in `plugins/obsidian-rag-prefetch/__init__.py` docstring.
+
+## Proveedor de memoria de Hermes (`plugins/obsidian-rag-prefetch/`) — español
+
+### La idea clave: prefetch en lugar de búsqueda
+
+| | Plugin de herramientas (`obsidian-rag`) | Proveedor de memoria (`obsidian-rag-prefetch`) |
+|---|---|---|
+| ¿Quién busca? | El agente — cuando se le ocurre | Hermes — **automáticamente en cada mensaje** |
+| ¿Cuándo? | Solo si el usuario lo pide en el chat | Antes de que empiece la respuesta |
+| Resultado | El agente llama a `vault_search` (1.500–3.000 tokens extra, 5–15 s de espera) | Los resultados **ya están en el contexto** (~450 tokens) |
+
+La palabra clave es **prefetch**: en cada turno Hermes llama a `prefetch(<mensaje>)`. El proveedor
+extrae los términos de búsqueda (forma base, máx. 8 palabras), ejecuta una vez `obsn rag` por cada
+vault (en local, por CPU, cero tokens de API), mezcla los resultados de todos los vaults por puntuación
+e inyecta los mejores como bloque de recall en ese turno. Así la respuesta del agente se basa
+directamente en la nota correcta — sin comando de búsqueda. Además, `queue_prefetch` se ejecuta en un
+hilo en segundo plano, de modo que el resultado ya está listo cuando el agente lo necesita.
+
+### Configuración (3 pasos)
+
+```bash
+# 1) Construir el índice (una vez por vault; repetir tras cambios grandes)
+OBS_RAG_VAULT=/ruta/al/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-notas.db obsn reindex --force
+```
+
+```yaml
+# 2) config.yaml — funciona JUNTO con la memoria integrada (MEMORY.md/USER.md siguen activos)
+memory:
+  provider: obsidian-rag-prefetch
+  obsidian-rag-prefetch:
+    min_score: 0.28   # umbral: por debajo no se inyecta nada
+    max_hits: 4       # máx. resultados por turno (mezclados entre todos los vaults)
+    vaults:
+      - name: notas
+        vault: /ruta/al/vault
+        index: ~/.local/share/obsidian-rag/index-notas.db
+      - name: brain                  # tantos vaults como quieras
+        vault: /ruta/al/otro
+        index: ~/.local/share/obsidian-rag/index-brain.db
+```
+
+```bash
+# 3) Reiniciar Hermes. El bloque inyectado tiene este aspecto:
+#
+# Obsidian vault notes (obsidian-rag-prefetch) — relevant to this message:
+# - [notas] Tasks/Einkaufsliste für Gabi.md · 🛒 Einkaufsliste für Gabi (score 0.55)
+```
+
+### Ajustes
+
+- **`min_score` más alto** (p. ej. 0.4) si se inyecta demasiado relleno; más bajo si faltan
+  resultados relevantes. `max_hits` limita el presupuesto de tokens.
+- **Filtro de ruido integrado:** mensajes de menos de 3 caracteres, números puros y resultados
+  por debajo del umbral se descartan — nada de balastro con «ok» o «gracias».
+- **Solo lectura:** el proveedor nunca escribe en el vault y no ofrece herramientas.
+- **Inicio rápido sin config.yaml:** basta con definir `OBS_RAG_VAULT` + `OBS_RAG_INDEX` en el
+  entorno (p. ej. en `~/.profile`).
+- **¿Falta un vault o un índice?** Se omite silenciosamente; el resto sigue funcionando.
+
+
+## Hermes Memory-Provider (`plugins/obsidian-rag-prefetch/`) — deutsche Anleitung
+
+### Der Kern: Prefetch statt Suche
+
+Beide Ansätze unterscheiden sich in **wer** die Notiz findet:
+
+| | Tools-Plugin (`obsidian-rag`) | Memory-Provider (`obsidian-rag-prefetch`) |
+|---|---|---|
+| Wer sucht | Der Agent — wenn er daran denkt | Hermes — **bei jeder Nachricht, automatisch** |
+| Wann | Nur auf Wunsch im Chat | Bevor die Antwort überhaupt beginnt |
+| Ergebnis | Der Agent ruft `vault_search` auf (1.500–3.000 Tokens Extra, 5–15 s Wartezeit) | Die Treffer stehen **schon im Kontext** (~450 Tokens) |
+
+Das Zauberwort heißt **Prefetch**: Hermes ruft bei jedem Turn `prefetch(<Nachricht>)` auf.
+Der Provider extrahiert die Suchbegriffe (Grundform, max. 8 Wörter), führt pro Vault einmal
+`obsn rag` aus (lokal, CPU, null API-Tokens), mischt die Treffer aller Vaults nach Score
+und injiziert die Besten als Recall-Block in diesen Turn. Die Antwort des Agents basiert dann
+direkt auf der passenden Notiz — ganz ohne Suchkommando.
+
+Nebenbei: `queue_prefetch` läuft im Hintergrund-Thread, das Ergebnis liegt bereit, wenn der
+Agent es braucht.
+
+### Setup (3 Schritte)
+
+```bash
+# 1) Index bauen (einmal pro Vault; nach größeren Änderungen wiederholen)
+OBS_RAG_VAULT=/pfad/zum/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-notes.db obsn reindex --force
+```
+
+```yaml
+# 2) config.yaml — läuft NEBEN dem builtin-Memory (MEMORY.md/USER.md bleiben aktiv!)
+memory:
+  provider: obsidian-rag-prefetch
+  obsidian-rag-prefetch:
+    min_score: 0.28   # Schwelle: darunter wird nichts injiziert
+    max_hits: 4       # max. Treffer pro Turn (über alle Vaults gemischt)
+    vaults:
+      - name: notizen               # Label im injizierten Block
+        vault: /pfad/zum/vault
+        index: ~/.local/share/obsidian-rag/index-notes.db
+      - name: brain                 # beliebig viele weitere Vaults
+        vault: /pfad/zum/anderen
+        index: ~/.local/share/obsidian-rag/index-brain.db
+```
+
+```bash
+# 3) Neustart — fertig. Der Injektionsblock sieht dann so aus:
+#
+# Obsidian vault notes (obsidian-rag-prefetch) — relevant to this message:
+# - [notizen] Tasks/Einkaufsliste für Gabi.md · 🛒 Einkaufsliste für Gabi (score 0.55)
+# - [brain] Memories/Homelab-Infrastruktur.md · mac-mini … (score 0.31)
+```
+
+### Tuning & Feinheiten
+
+- **`min_score` hochdrehen** (z. B. 0.4), wenn zu viel Halbgares injiziert wird; runter, wenn
+  relevante Treffer fehlen. `max_hits` begrenzt das Token-Budget.
+- **Rauschfilter eingebaut:** Nachrichten unter 3 Zeichen, reine Zahlen und Treffer unterhalb
+  der Schwelle werden verworfen — kein Ballast bei „ok" oder „danke".
+- **Read-only:** Der Provider schreibt nie ins Vault und stellt keine Tools bereit.
+- **Schnellstart ohne config.yaml:** Nur `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in die Umgebung
+  setzen (z. B. in `~/.profile`), Rest optional.
+- **Fehlt ein Vault-Verzeichnis/Index?** Wird still übersprungen, der Rest bleibt aktiv.
+
+
+
 The only tool that asks before acting is `vault_delete` with `permanent: true`: it deletes
 without the trash, so the plugin gates it with a hook and the user sees the path. Everything
 else writes atomically or goes to `.trash`.
