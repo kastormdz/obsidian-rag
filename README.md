@@ -364,7 +364,7 @@ read-only.
 ```yaml
 memory:
   provider: obsidian-rag-prefetch
-  memory_vault:
+  obsidian-rag-prefetch:
     vaults:
       - name: notes
         vault: /path/to/vault
@@ -411,7 +411,7 @@ OBS_RAG_VAULT=/pfad/zum/vault OBS_RAG_INDEX=~/.local/share/obsidian-rag/index-no
 # 2) config.yaml — läuft NEBEN dem builtin-Memory (MEMORY.md/USER.md bleiben aktiv!)
 memory:
   provider: obsidian-rag-prefetch
-  memory_vault:
+  obsidian-rag-prefetch:
     min_score: 0.28   # Schwelle: darunter wird nichts injiziert
     max_hits: 4       # max. Treffer pro Turn (über alle Vaults gemischt)
     vaults:

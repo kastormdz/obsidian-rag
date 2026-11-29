@@ -13,7 +13,7 @@ Setup (per vault you want injected):
 2. Configure the vaults:  memory.obsidian-rag-prefetch.vaults in config.yaml:
 
     memory:
-      provider: memory-vault
+      provider: obsidian-rag-prefetch
       obsidian-rag-prefetch:
         vaults:
           - name: notes                # label shown in the injected block
@@ -174,7 +174,7 @@ def _rag_search(query: str) -> str:
     lines = [f"- {label} (score {score:.2f})" for score, label in merged[:max_hits]]
     if not lines:
         return ""
-    return "Obsidian vault notes (memory-vault) — relevant to this message:\n" + "\n".join(lines)[:_MAX_CHARS]
+    return "Obsidian vault notes (obsidian-rag-prefetch) — relevant to this message:\n" + "\n".join(lines)[:_MAX_CHARS]
 
 
 class MemoryVaultProvider(MemoryProvider):  # type: ignore[misc]
