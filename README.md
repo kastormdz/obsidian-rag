@@ -349,6 +349,37 @@ measured, 24 of them interpreter startup). That keeps numpy and the 241 MB model
 gateway process, a broken search cannot take the agent down, and the CLI stays the single
 API. Configuration lives in `plugins.entries.obsidian-rag`: `obsn`, `vault` and `timeout`.
 
+## Hermes memory provider (`plugins/memory-vault/`)
+
+The tools plugin above makes the agent search **on demand**. `plugins/memory-vault/` goes one step
+further: a Hermes `MemoryProvider` that injects the semantically most relevant notes **into every
+turn automatically** — the agent answers with the right note already in context, no tool call, no
+retrieval round-trip.
+
+It runs `obsn rag` (same subprocess pattern as the tools plugin) over one or more indexed vaults,
+merges the hits by score, and injects the top block (~450 tokens) as the recall for the turn. It
+runs alongside built-in memory — MEMORY.md / USER.md keep working untouched — and is strictly
+read-only.
+
+```yaml
+memory:
+  provider: memory-vault
+  memory_vault:
+    vaults:
+      - name: notes
+        vault: /path/to/vault
+        index: /path/to/index.db
+      - name: brain
+        vault: /path/to/other
+        index: /path/to/other.db
+```
+
+Build the index first (`OBS_RAG_VAULT=<vault> OBS_RAG_INDEX=<index> obsn reindex --force`),
+restart Hermes, done. Tuning via `memory.memory_vault.min_score` (0.28) and `max_hits` (4).
+Quick single-vault start: set `OBS_RAG_VAULT` + `OBS_RAG_INDEX` in the environment instead of
+the config block. Full setup notes in `plugins/memory-vault/__init__.py` docstring.
+
+
 The only tool that asks before acting is `vault_delete` with `permanent: true`: it deletes
 without the trash, so the plugin gates it with a hook and the user sees the path. Everything
 else writes atomically or goes to `.trash`.

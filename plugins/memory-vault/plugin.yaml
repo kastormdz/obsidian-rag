@@ -1,0 +1,7 @@
+name: memory-vault
+version: 1.0.0
+description: "MemoryProvider over one or more obsn-indexed Obsidian vaults — injects semantically relevant notes (obsn rag) into every turn automatically."
+external_dependencies:
+  - name: obsn
+    install: "pip install obsidian-rag && obsn reindex  # build an index per vault"
+    check: "obsn --version"
