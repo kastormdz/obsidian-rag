@@ -24,8 +24,6 @@ provides_tools:
   - vault_status
 provides_hooks:
   - pre_tool_call
-provides_skills:
-  - vault
 config_schema:
   obsn:
     type: str
